@@ -66,7 +66,8 @@ const state = {
   items: [],
   searchQuery: "",
   editingFile: null,
-  pendingZip: null
+  pendingZip: null,
+  uploadQueue: []
 };
 
 const els = {
@@ -107,6 +108,14 @@ const els = {
   unlockZipFileName: document.getElementById("unlockZipFileName"),
   unlockZipForm: document.getElementById("unlockZipForm"),
   unlockZipPasswordInput: document.getElementById("unlockZipPasswordInput"),
+  uploadModal: document.getElementById("uploadModal"),
+  uploadModalForm: document.getElementById("uploadModalForm"),
+  btnPickUploadFiles: document.getElementById("btnPickUploadFiles"),
+  uploadSelectedSummary: document.getElementById("uploadSelectedSummary"),
+  uploadScanTableBody: document.getElementById("uploadScanTableBody"),
+  btnClearScanLog: document.getElementById("btnClearScanLog"),
+  uploadScanLog: document.getElementById("uploadScanLog"),
+  btnConfirmUploadScan: document.getElementById("btnConfirmUploadScan"),
   folderModal: document.getElementById("folderModal"),
   folderForm: document.getElementById("folderForm"),
   folderNameInput: document.getElementById("folderNameInput"),
@@ -549,6 +558,152 @@ function renderFileList() {
   }
 }
 
+function appendScanLog(line) {
+  const now = new Date().toLocaleTimeString("vi-VN", { hour12: false });
+  const current = els.uploadScanLog.textContent;
+  els.uploadScanLog.textContent = current === "[Sẵn sàng] Chọn file để quét kiểm tra dấu hiệu mã độc trước khi tải lên."
+    ? `[${now}] ${line}`
+    : `${current}\n[${now}] ${line}`;
+  els.uploadScanLog.scrollTop = els.uploadScanLog.scrollHeight;
+}
+
+function resetUploadModal() {
+  state.uploadQueue = [];
+  els.fileInput.value = "";
+  els.uploadSelectedSummary.textContent = "Chưa chọn file nào";
+  els.uploadScanTableBody.innerHTML = '<tr><td colspan="4" class="scan-empty-cell">Chưa có file được chọn.</td></tr>';
+  els.btnConfirmUploadScan.disabled = true;
+}
+
+function renderUploadScanTable() {
+  if (!state.uploadQueue.length) {
+    els.uploadSelectedSummary.textContent = "Chưa chọn file nào";
+    els.uploadScanTableBody.innerHTML = '<tr><td colspan="4" class="scan-empty-cell">Chưa có file được chọn.</td></tr>';
+    els.btnConfirmUploadScan.disabled = true;
+    return;
+  }
+
+  els.uploadSelectedSummary.textContent = `Đã chọn ${state.uploadQueue.length} file`;
+  els.uploadScanTableBody.innerHTML = "";
+
+  state.uploadQueue.forEach((entry, idx) => {
+    const tr = document.createElement("tr");
+
+    const tdName = document.createElement("td");
+    tdName.textContent = entry.file.name;
+
+    const tdSize = document.createElement("td");
+    tdSize.textContent = formatFileSize(entry.file.size);
+
+    const tdStatus = document.createElement("td");
+    const badge = document.createElement("span");
+    if (entry.status === "danger") {
+      badge.className = "scan-badge scan-danger";
+      badge.textContent = "Nghi mã độc";
+    } else if (entry.status === "warn") {
+      badge.className = "scan-badge scan-warn";
+      badge.textContent = "Cảnh báo";
+    } else if (entry.status === "safe") {
+      badge.className = "scan-badge scan-safe";
+      badge.textContent = "An toàn";
+    } else {
+      badge.className = "scan-badge";
+      badge.textContent = "Đang quét...";
+    }
+    tdStatus.appendChild(badge);
+
+    const tdAct = document.createElement("td");
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "btn btn-danger btn-sm";
+    delBtn.textContent = "Bỏ";
+    delBtn.addEventListener("click", () => {
+      state.uploadQueue.splice(idx, 1);
+      appendScanLog(`Đã bỏ file "${entry.file.name}" khỏi danh sách.`);
+      renderUploadScanTable();
+    });
+    tdAct.appendChild(delBtn);
+
+    tr.appendChild(tdName);
+    tr.appendChild(tdSize);
+    tr.appendChild(tdStatus);
+    tr.appendChild(tdAct);
+    els.uploadScanTableBody.appendChild(tr);
+  });
+
+  const hasScanning = state.uploadQueue.some((e) => e.status === "scanning");
+  els.btnConfirmUploadScan.disabled = hasScanning || state.uploadQueue.length === 0;
+}
+
+async function scanFileForMalware(file) {
+  const findings = [];
+  let level = "safe";
+  const ext = getExtension(file.name);
+  const dangerousExts = new Set(["exe", "bat", "cmd", "com", "scr", "pif", "vbs", "vbe", "js", "jse", "wsf", "wsh", "ps1", "hta", "msi", "apk", "jar"]);
+
+  appendScanLog(`Bắt đầu quét "${file.name}" (${formatFileSize(file.size)})...`);
+
+  const buf = await file.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+
+  if (bytes.length >= 2 && bytes[0] === 0x4d && bytes[1] === 0x5a) {
+    level = "danger";
+    findings.push("Phát hiện chữ ký thực thi PE/MZ (.exe/.dll)");
+  }
+  if (bytes.length >= 4 && bytes[0] === 0x7f && bytes[1] === 0x45 && bytes[2] === 0x4c && bytes[3] === 0x46) {
+    level = "danger";
+    findings.push("Phát hiện tệp nhị phân ELF");
+  }
+  if (dangerousExts.has(ext) && level === "safe") {
+    level = "warn";
+    findings.push(`Phần mở rộng ".${ext}" cần lưu ý khi thực thi`);
+  }
+
+  const sampleText = new TextDecoder("utf-8", { fatal: false }).decode(bytes.subarray(0, Math.min(bytes.length, 262144)));
+  const highRiskPatterns = [
+    { re: /eval\s*\(\s*(atob|unescape|fromCharCode)/i, msg: "Mẫu giải mã/thực thi chuỗi ẩn (eval/atob/fromCharCode)" },
+    { re: /powershell(\.exe)?\s+.*(-enc|-encodedcommand|downloadstring|invoke-expression|iex)/i, msg: "Lệnh PowerShell tải/thực thi mã từ xa" },
+    { re: /cmd(\.exe)?\s+\/c\s+/i, msg: "Lệnh thực thi shell cmd /c" },
+    { re: /wscript\.shell|activexobject\s*\(\s*["']wscript/i, msg: "Gọi đối tượng thực thi hệ thống WScript.Shell" }
+  ];
+
+  for (const rule of highRiskPatterns) {
+    if (rule.re.test(sampleText)) {
+      level = "danger";
+      findings.push(rule.msg);
+    }
+  }
+
+  if (findings.length === 0) {
+    appendScanLog(`[AN TOÀN] "${file.name}" không phát hiện dấu hiệu mã độc phổ biến.`);
+  } else if (level === "danger") {
+    appendScanLog(`[NGHI MÃ ĐỘC] "${file.name}": ${findings.join("; ")}.`);
+  } else {
+    appendScanLog(`[CẢNH BÁO] "${file.name}": ${findings.join("; ")}.`);
+  }
+
+  return { status: level, findings };
+}
+
+async function handleStageUploadFiles(fileList) {
+  if (!fileList || fileList.length === 0) return;
+  const newEntries = Array.from(fileList).map((file) => ({
+    file,
+    status: "scanning",
+    findings: []
+  }));
+  state.uploadQueue = [...state.uploadQueue, ...newEntries];
+  els.fileInput.value = "";
+  renderUploadScanTable();
+
+  for (const entry of newEntries) {
+    const result = await scanFileForMalware(entry.file);
+    entry.status = result.status;
+    entry.findings = result.findings;
+    renderUploadScanTable();
+  }
+}
+
 async function handleUploadFiles(fileList) {
   if (!fileList || fileList.length === 0) return;
   if (!ensureTokenOrPrompt()) return;
@@ -886,11 +1041,39 @@ function bindEvents() {
 
   els.btnUploadTrigger.addEventListener("click", () => {
     if (!ensureTokenOrPrompt()) return;
+    resetUploadModal();
+    openModal(els.uploadModal);
+  });
+
+  els.btnPickUploadFiles.addEventListener("click", () => {
     els.fileInput.click();
   });
 
+  els.btnClearScanLog.addEventListener("click", () => {
+    els.uploadScanLog.textContent = "[Đã xóa log]";
+  });
+
+  els.uploadModalForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!state.uploadQueue.length) return;
+    const dangerItems = state.uploadQueue.filter((item) => item.status === "danger");
+    if (dangerItems.length > 0) {
+      const ok = window.confirm(
+        `Có ${dangerItems.length} file có dấu hiệu nghi mã độc. Vẫn muốn tải lên GitHub?`
+      );
+      if (!ok) {
+        appendScanLog("Đã hủy tải lên do có file nghi mã độc.");
+        return;
+      }
+    }
+    const filesToUpload = state.uploadQueue.map((item) => item.file);
+    closeModal(els.uploadModal);
+    resetUploadModal();
+    await handleUploadFiles(filesToUpload);
+  });
+
   els.fileInput.addEventListener("change", (e) => {
-    handleUploadFiles(e.target.files);
+    handleStageUploadFiles(e.target.files);
   });
 
   els.btnNewFolderTrigger.addEventListener("click", () => {

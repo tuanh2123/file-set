@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0284c7" />
   <title>CloudFiles</title>
-  <link rel="stylesheet" href="./style.css?v=v9.1" />
+  <link rel="stylesheet" href="./style.css?v=v11" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -160,6 +160,52 @@
       </div>
     </div>
 
+    <div id="uploadModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="uploadModalTitle">
+      <div class="modal-card modal-card-wide">
+        <div class="modal-header">
+          <h2 id="uploadModalTitle">Upload &amp; Quét mã độc</h2>
+          <button class="modal-close" data-close-modal="uploadModal" type="button" aria-label="Đóng">✕</button>
+        </div>
+        <form id="uploadModalForm" class="modal-body">
+          <div class="upload-picker-bar">
+            <button id="btnPickUploadFiles" class="btn btn-secondary btn-sm" type="button">Chọn file</button>
+            <span id="uploadSelectedSummary" class="modal-desc">Chưa chọn file nào</span>
+          </div>
+
+          <div class="table-wrap">
+            <table class="scan-table" aria-label="Danh sách file kiểm tra mã độc">
+              <thead>
+                <tr>
+                  <th>Tên file</th>
+                  <th>Dung lượng</th>
+                  <th>Trạng thái</th>
+                  <th>Hành động</th>
+                </tr>
+              </thead>
+              <tbody id="uploadScanTableBody">
+                <tr>
+                  <td colspan="4" class="scan-empty-cell">Chưa có file được chọn.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="log-panel">
+            <div class="log-header">
+              <span>Log kiểm tra</span>
+              <button id="btnClearScanLog" class="mini-action-btn" type="button">Xóa log</button>
+            </div>
+            <pre id="uploadScanLog" class="scan-log">[Sẵn sàng] Chọn file để quét kiểm tra dấu hiệu mã độc trước khi tải lên.</pre>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="uploadModal">Hủy</button>
+            <button id="btnConfirmUploadScan" type="submit" class="btn btn-primary" disabled>Tải lên GitHub</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <div id="folderModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="folderModalTitle">
       <div class="modal-card">
         <div class="modal-header">
@@ -215,6 +261,6 @@
     <div id="toastContainer" class="toast-container" aria-live="polite"></div>
   </div>
 
-  <script type="module" src="./app.js?v=v9.1"></script>
+  <script type="module" src="./app.js?v=v11"></script>
 </body>
 </html>
