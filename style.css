@@ -827,3 +827,12 @@ body {
   word-break: break-word;
   color: var(--text-main);
 }
+
+.editor-textarea-thick {
+  min-height: 360px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  font-weight: 500;
+  border-width: 1.5px;
+  background: var(--bg-subtle);
+}
