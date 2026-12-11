@@ -838,9 +838,9 @@ body {
 .mid-whale-stage {
   position: relative;
   width: 100%;
-  height: 54px;
+  height: 68px;
   overflow: hidden;
-  background: linear-gradient(180deg, rgba(224, 242, 254, 0.55) 0%, rgba(186, 230, 253, 0.75) 100%);
+  background: linear-gradient(180deg, rgba(224, 242, 254, 0.55) 0%, rgba(186, 230, 253, 0.82) 100%);
   border-bottom: 1px solid var(--border-light);
   display: flex;
   align-items: center;
@@ -851,26 +851,26 @@ body {
   left: 0;
   display: inline-flex;
   align-items: center;
-  animation: whaleGlideX 9s linear infinite alternate, whaleBobY 2.4s ease-in-out infinite;
-  filter: drop-shadow(0 4px 10px rgba(2, 132, 199, 0.18));
+  animation: whaleGlideX 10s linear infinite alternate, whaleBobY 2.5s ease-in-out infinite;
+  filter: drop-shadow(0 5px 12px rgba(3, 105, 161, 0.22));
 }
 
 @keyframes whaleGlideX {
   0% {
-    transform: translateX(8px) translateY(0px);
+    transform: translateX(6px) translateY(0px);
   }
   100% {
-    transform: translateX(calc(100vw - 104px)) translateY(0px);
+    transform: translateX(calc(100vw - 140px)) translateY(0px);
   }
 }
 
 @media (min-width: 780px) {
   @keyframes whaleGlideX {
     0% {
-      transform: translateX(12px) translateY(0px);
+      transform: translateX(10px) translateY(0px);
     }
     100% {
-      transform: translateX(670px) translateY(0px);
+      transform: translateX(630px) translateY(0px);
     }
   }
 }
@@ -879,6 +879,10 @@ body {
   0%, 100% {
     margin-top: 0px;
   }
+  50% {
+    margin-top: -6px;
+  }
+}
   50% {
     margin-top: -6px;
   }
