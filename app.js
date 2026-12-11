@@ -23,10 +23,43 @@ const TEXT_EXTENSIONS = new Set([
 
 const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg"]);
 const TOKEN_ZIP_REPO_PATH = "token/1/2/3/4/5/6/7/8/9/10/token.zip";
+const TOKEN_STORAGE_KEY = "cloudfiles_saved_token_v1";
+
+function loadSavedToken() {
+  try {
+    const raw = localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (!raw) return { token: "", label: "" };
+    const parsed = JSON.parse(raw);
+    return {
+      token: String(parsed?.token || ""),
+      label: String(parsed?.label || "Đã lưu")
+    };
+  } catch {
+    return { token: "", label: "" };
+  }
+}
+
+function saveTokenToStorage(token, label) {
+  try {
+    localStorage.setItem(TOKEN_STORAGE_KEY, JSON.stringify({ token, label }));
+  } catch {
+    // bỏ qua nếu trình duyệt chặn lưu trữ
+  }
+}
+
+function clearTokenFromStorage() {
+  try {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // bỏ qua
+  }
+}
+
+const initialToken = loadSavedToken();
 
 const state = {
-  token: "",
-  tokenLabel: "",
+  token: initialToken.token,
+  tokenLabel: initialToken.label,
   githubReachable: false,
   currentPath: REPO_CONFIG.rootPath,
   items: [],
@@ -242,6 +275,7 @@ async function applyExtractedToken(rawText, label) {
   }
   state.token = token;
   state.tokenLabel = label;
+  saveTokenToStorage(token, label);
   updateStatusBadges();
   showToast(`Đã nạp token từ "${label}" lên website.`, "success");
   await loadCurrentDirectory();
@@ -770,8 +804,9 @@ function bindEvents() {
     closeDrawer();
     state.token = "";
     state.tokenLabel = "";
+    clearTokenFromStorage();
     updateStatusBadges();
-    showToast("Đã xóa token khỏi phiên hiện tại.", "info");
+    showToast("Đã xóa token đã lưu. Vui lòng nạp lại khi cần.", "info");
   });
 
   els.navRefreshList.addEventListener("click", async () => {
