@@ -15,6 +15,7 @@ import {
   extractZipEntryText,
   inspectZipEntries
 } from "./zip-crypto.js";
+import { mountWhales } from "./whale-art.js";
 
 const TEXT_EXTENSIONS = new Set([
   "txt", "md", "markdown", "html", "htm", "css", "js", "mjs", "cjs",
@@ -894,6 +895,7 @@ function bindEvents() {
 }
 
 async function bootstrap() {
+  mountWhales();
   bindEvents();
   updateStatusBadges();
   renderBreadcrumb();
