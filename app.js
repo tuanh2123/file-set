@@ -511,6 +511,13 @@ function renderFileList() {
       openBtn.textContent = "Mở thư mục";
       openBtn.addEventListener("click", () => navigateTo(item.path));
       actions.appendChild(openBtn);
+
+      const delDirBtn = document.createElement("button");
+      delDirBtn.type = "button";
+      delDirBtn.className = "btn btn-danger btn-sm";
+      delDirBtn.textContent = "Xóa";
+      delDirBtn.addEventListener("click", () => handleDeleteFolder(item));
+      actions.appendChild(delDirBtn);
     } else {
       const dlBtn = document.createElement("button");
       dlBtn.type = "button";
@@ -675,6 +682,33 @@ async function handleSaveEditor(e) {
     });
     closeModal(els.editorModal);
     showToast("Đã lưu file lên GitHub.", "success");
+    await loadCurrentDirectory();
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    setLoading(false);
+  }
+}
+
+async function deleteFolderRecursive(folderPath, token) {
+  const entries = await listContents({ path: folderPath, token });
+  for (const entry of entries) {
+    if (entry.type === "dir") {
+      await deleteFolderRecursive(entry.path, token);
+    } else if (entry.sha) {
+      await deleteFileItem({ path: entry.path, sha: entry.sha, token });
+    }
+  }
+}
+
+async function handleDeleteFolder(item) {
+  if (!ensureTokenOrPrompt()) return;
+  if (!window.confirm(`Xóa thư mục "${item.name}" và toàn bộ nội dung bên trong?`)) return;
+
+  setLoading(true, `Đang xóa thư mục ${item.name}...`);
+  try {
+    await deleteFolderRecursive(item.path, state.token);
+    showToast(`Đã xóa thư mục "${item.name}".`, "success");
     await loadCurrentDirectory();
   } catch (err) {
     showToast(err.message, "error");
