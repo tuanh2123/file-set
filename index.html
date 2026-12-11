@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1d4ed8" />
+  <title>CloudFiles — Quản lý file GitHub</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="btnBack" class="icon-btn" type="button" aria-label="Quay lại" title="Quay lại thư mục trước">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
+        </button>
+        <div class="brand-title">
+          <span class="brand-badge">CF</span>
+          <div>
+            <h1 class="app-name">CloudFiles</h1>
+            <p id="currentPathLabel" class="path-subtitle">file/</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btnRefresh" class="icon-btn" type="button" aria-label="Làm mới danh sách" title="Làm mới">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <polyline points="21 3 21 9 15 9" />
+          </svg>
+        </button>
+        <button id="btnMenu" class="icon-btn" type="button" aria-label="Mở menu" title="Menu điều hướng">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Status Strip -->
+    <section class="status-strip" aria-label="Trạng thái kết nối">
+      <div id="tokenStatusBadge" class="status-pill status-pending">
+        <span class="status-dot"></span>
+        <span>Token: Chưa nạp (.txt)</span>
+      </div>
+      <div id="githubStatusBadge" class="status-pill status-pending">
+        <span class="status-dot"></span>
+        <span>GitHub: Đang kiểm tra...</span>
+      </div>
+      <button id="btnLoadTokenQuick" class="mini-action-btn" type="button">Chọn .txt</button>
+    </section>
+
+    <!-- Search & Action Toolbar -->
+    <section class="toolbar">
+      <div class="search-box">
+        <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2">
+          <circle cx="11" cy="11" r="7" />
+          <line x1="21" y1="21" x2="16.65" y2="16.65" />
+        </svg>
+        <input id="searchInput" type="search" placeholder="Tìm file hoặc thư mục trong thư mục hiện tại..." autocomplete="off" />
+        <button id="btnClearSearch" class="clear-search-btn hidden" type="button" aria-label="Xóa tìm kiếm">✕</button>
+      </div>
+
+      <div class="action-row">
+        <button id="btnUploadTrigger" class="btn btn-primary" type="button">+ Upload</button>
+        <button id="btnNewFolderTrigger" class="btn btn-secondary" type="button">Thư mục mới</button>
+        <button id="btnNewFileTrigger" class="btn btn-secondary" type="button">File mới</button>
+      </div>
+      <input id="fileInput" class="hidden" type="file" multiple />
+      <input id="tokenTxtInput" class="hidden" type="file" accept=".txt,text/plain,*/*" />
+    </section>
+
+    <!-- Breadcrumb Bar -->
+    <nav id="breadcrumbBar" class="breadcrumb-bar" aria-label="Đường dẫn thư mục"></nav>
+
+    <!-- Main Content Area -->
+    <main id="mainContent" class="main-content">
+      <div id="tokenPromptBanner" class="info-banner">
+        <div class="info-banner-text">
+          <strong>Chọn tệp .txt chứa GitHub Token để thao tác ghi/xóa/upload.</strong>
+          <p>Giải nén tệp ZIP có mật khẩu trên điện thoại của bạn rồi chọn tệp .txt lưu token.</p>
+        </div>
+        <button id="btnSelectTokenFromBanner" class="btn btn-primary btn-sm" type="button">Nạp .txt</button>
+      </div>
+
+      <div id="loadingState" class="state-box hidden">
+        <div class="spinner"></div>
+        <p id="loadingText">Đang tải dữ liệu...</p>
+      </div>
+
+      <div id="emptyState" class="state-box hidden">
+        <div class="state-icon">📂</div>
+        <h2 id="emptyTitle">Thư mục trống</h2>
+        <p id="emptyDesc">Nhấn <strong>+ Upload</strong> hoặc <strong>File mới</strong> để thêm dữ liệu vào thư mục này.</p>
+      </div>
+
+      <ul id="fileList" class="file-list" role="list"></ul>
+    </main>
+
+    <!-- Navigation Drawer -->
+    <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
+    <aside id="navDrawer" class="nav-drawer" aria-label="Menu điều hướng">
+      <div class="drawer-header">
+        <div>
+          <h2>CloudFiles</h2>
+          <p>tuanh2123/file-set (main)</p>
+        </div>
+        <button id="btnCloseDrawer" class="icon-btn" type="button" aria-label="Đóng menu">✕</button>
+      </div>
+
+      <div class="drawer-body">
+        <button id="navRootDir" class="drawer-item" type="button">📁 Thư mục gốc (file/)</button>
+        <button id="navPickTokenTxt" class="drawer-item" type="button">📄 Chọn tệp .txt chứa Token</button>
+        <button id="navPasteToken" class="drawer-item" type="button">📋 Dán Token trực tiếp</button>
+        <button id="navClearToken" class="drawer-item" type="button">🧹 Xóa Token khỏi phiên này</button>
+        <button id="navRefreshList" class="drawer-item" type="button">🔄 Làm mới danh sách</button>
+
+        <div class="drawer-card">
+          <h3>Thông tin lưu trữ</h3>
+          <dl class="meta-dl">
+            <div><dt>Owner</dt><dd>tuanh2123</dd></div>
+            <div><dt>Repository</dt><dd>file-set</dd></div>
+            <div><dt>Branch</dt><dd>main</dd></div>
+            <div><dt>Thư mục gốc</dt><dd>file/</dd></div>
+            <div><dt>Xác thực</dt><dd>Tệp .txt cục bộ</dd></div>
+          </dl>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Modal: Paste Token -->
+    <div id="pasteTokenModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pasteTokenTitle">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="pasteTokenTitle">Nhập GitHub Token</h2>
+          <button class="modal-close" data-close-modal="pasteTokenModal" type="button" aria-label="Đóng">✕</button>
+        </div>
+        <form id="pasteTokenForm" class="modal-body">
+          <p class="modal-desc">Dán Fine-grained GitHub Token nếu bạn không muốn chọn tệp <code>.txt</code>. Token chỉ giữ tạm trong bộ nhớ trình duyệt.</p>
+          <label class="field-label" for="pasteTokenInput">GitHub Token</label>
+          <input id="pasteTokenInput" class="text-input" type="password" placeholder="github_pat_..." required autocomplete="off" />
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="pasteTokenModal">Hủy</button>
+            <button type="submit" class="btn btn-primary">Áp dụng Token</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal: Create Folder -->
+    <div id="folderModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="folderModalTitle">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="folderModalTitle">Tạo thư mục mới</h2>
+          <button class="modal-close" data-close-modal="folderModal" type="button" aria-label="Đóng">✕</button>
+        </div>
+        <form id="folderForm" class="modal-body">
+          <p class="modal-desc">GitHub lưu thư mục thông qua tệp <code>.gitkeep</code> bên trong thư mục mới.</p>
+          <label class="field-label" for="folderNameInput">Tên thư mục</label>
+          <input id="folderNameInput" class="text-input" type="text" placeholder="ví dụ: tai-lieu-2026" required autocomplete="off" />
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="folderModal">Hủy</button>
+            <button type="submit" class="btn btn-primary">Tạo thư mục</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal: Create / Edit Text File -->
+    <div id="editorModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="editorModalTitle">
+      <div class="modal-card modal-card-wide">
+        <div class="modal-header">
+          <h2 id="editorModalTitle">Tạo file văn bản mới</h2>
+          <button class="modal-close" data-close-modal="editorModal" type="button" aria-label="Đóng">✕</button>
+        </div>
+        <form id="editorForm" class="modal-body">
+          <label class="field-label" for="editorFileNameInput">Tên file (ví dụ: ghi-chu.txt, data.json, style.css)</label>
+          <input id="editorFileNameInput" class="text-input" type="text" placeholder="ten-file.txt" required autocomplete="off" />
+
+          <label class="field-label" for="editorContentTextarea">Nội dung file</label>
+          <textarea id="editorContentTextarea" class="code-textarea" rows="11" placeholder="Nhập nội dung văn bản tại đây..."></textarea>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="editorModal">Hủy</button>
+            <button type="submit" class="btn btn-primary">Lưu lên GitHub</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal: Preview File -->
+    <div id="previewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="previewModalTitle">
+      <div class="modal-card modal-card-wide">
+        <div class="modal-header">
+          <h2 id="previewModalTitle">Xem file</h2>
+          <button class="modal-close" data-close-modal="previewModal" type="button" aria-label="Đóng">✕</button>
+        </div>
+        <div id="previewBody" class="modal-body preview-body"></div>
+        <div class="modal-footer">
+          <a id="btnPreviewDownload" class="btn btn-primary" href="#" download>Tải xuống</a>
+          <button type="button" class="btn btn-secondary" data-close-modal="previewModal">Đóng</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

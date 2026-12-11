@@ -1,0 +1,746 @@
+import {
+  REPO_CONFIG,
+  base64ToUint8Array,
+  base64ToUtf8String,
+  createGitHubFolder,
+  deleteFileItem,
+  getFileItem,
+  listContents,
+  normalizeRepoPath,
+  putFileContent,
+  uint8ArrayToBase64,
+  utf8StringToBase64
+} from "./github-api.js";
+
+const TEXT_EXTENSIONS = new Set([
+  "txt", "md", "markdown", "html", "htm", "css", "js", "mjs", "cjs",
+  "json", "xml", "svg", "csv", "yml", "yaml", "log", "sh", "py", "ts"
+]);
+
+const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg"]);
+
+const state = {
+  token: "",
+  tokenLabel: "",
+  githubReachable: false,
+  currentPath: REPO_CONFIG.rootPath,
+  items: [],
+  searchQuery: "",
+  editingFile: null
+};
+
+const els = {
+  btnBack: document.getElementById("btnBack"),
+  btnRefresh: document.getElementById("btnRefresh"),
+  btnMenu: document.getElementById("btnMenu"),
+  currentPathLabel: document.getElementById("currentPathLabel"),
+  tokenStatusBadge: document.getElementById("tokenStatusBadge"),
+  githubStatusBadge: document.getElementById("githubStatusBadge"),
+  btnLoadTokenQuick: document.getElementById("btnLoadTokenQuick"),
+  searchInput: document.getElementById("searchInput"),
+  btnClearSearch: document.getElementById("btnClearSearch"),
+  btnUploadTrigger: document.getElementById("btnUploadTrigger"),
+  btnNewFolderTrigger: document.getElementById("btnNewFolderTrigger"),
+  btnNewFileTrigger: document.getElementById("btnNewFileTrigger"),
+  fileInput: document.getElementById("fileInput"),
+  tokenTxtInput: document.getElementById("tokenTxtInput"),
+  breadcrumbBar: document.getElementById("breadcrumbBar"),
+  tokenPromptBanner: document.getElementById("tokenPromptBanner"),
+  btnSelectTokenFromBanner: document.getElementById("btnSelectTokenFromBanner"),
+  loadingState: document.getElementById("loadingState"),
+  loadingText: document.getElementById("loadingText"),
+  emptyState: document.getElementById("emptyState"),
+  emptyTitle: document.getElementById("emptyTitle"),
+  emptyDesc: document.getElementById("emptyDesc"),
+  fileList: document.getElementById("fileList"),
+  drawerBackdrop: document.getElementById("drawerBackdrop"),
+  navDrawer: document.getElementById("navDrawer"),
+  btnCloseDrawer: document.getElementById("btnCloseDrawer"),
+  navRootDir: document.getElementById("navRootDir"),
+  navPickTokenTxt: document.getElementById("navPickTokenTxt"),
+  navPasteToken: document.getElementById("navPasteToken"),
+  navClearToken: document.getElementById("navClearToken"),
+  navRefreshList: document.getElementById("navRefreshList"),
+  pasteTokenModal: document.getElementById("pasteTokenModal"),
+  pasteTokenForm: document.getElementById("pasteTokenForm"),
+  pasteTokenInput: document.getElementById("pasteTokenInput"),
+  folderModal: document.getElementById("folderModal"),
+  folderForm: document.getElementById("folderForm"),
+  folderNameInput: document.getElementById("folderNameInput"),
+  editorModal: document.getElementById("editorModal"),
+  editorModalTitle: document.getElementById("editorModalTitle"),
+  editorForm: document.getElementById("editorForm"),
+  editorFileNameInput: document.getElementById("editorFileNameInput"),
+  editorContentTextarea: document.getElementById("editorContentTextarea"),
+  previewModal: document.getElementById("previewModal"),
+  previewModalTitle: document.getElementById("previewModalTitle"),
+  previewBody: document.getElementById("previewBody"),
+  btnPreviewDownload: document.getElementById("btnPreviewDownload"),
+  toastContainer: document.getElementById("toastContainer")
+};
+
+function showToast(message, type = "info") {
+  const toast = document.createElement("div");
+  toast.className = `toast toast-${type}`;
+  toast.textContent = message;
+  els.toastContainer.appendChild(toast);
+  setTimeout(() => {
+    toast.remove();
+  }, 3800);
+}
+
+function setLoading(isLoading, text = "Đang tải dữ liệu...") {
+  els.loadingText.textContent = text;
+  els.loadingState.classList.toggle("hidden", !isLoading);
+  if (isLoading) {
+    els.emptyState.classList.add("hidden");
+  }
+}
+
+function updateStatusBadges() {
+  if (state.token) {
+    els.tokenStatusBadge.className = "status-pill status-ok";
+    els.tokenStatusBadge.innerHTML = `<span class="status-dot"></span><span>Token: ${state.tokenLabel || "Đã nạp"}</span>`;
+    els.tokenPromptBanner.classList.add("hidden");
+  } else {
+    els.tokenStatusBadge.className = "status-pill status-pending";
+    els.tokenStatusBadge.innerHTML = `<span class="status-dot"></span><span>Token: Chưa nạp (.txt)</span>`;
+    els.tokenPromptBanner.classList.remove("hidden");
+  }
+
+  if (state.githubReachable) {
+    els.githubStatusBadge.className = "status-pill status-ok";
+    els.githubStatusBadge.innerHTML = `<span class="status-dot"></span><span>GitHub: ${state.token ? "Đã kết nối (Ghi)" : "Đã kết nối (Xem)"}</span>`;
+  } else {
+    els.githubStatusBadge.className = "status-pill status-err";
+    els.githubStatusBadge.innerHTML = `<span class="status-dot"></span><span>GitHub: Lỗi kết nối</span>`;
+  }
+}
+
+function formatFileSize(bytes) {
+  if (typeof bytes !== "number" || Number.isNaN(bytes)) return "—";
+  if (bytes === 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB"];
+  const idx = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+  const val = bytes / Math.pow(1024, idx);
+  return `${val >= 10 || idx === 0 ? val.toFixed(0) : val.toFixed(1)} ${units[idx]}`;
+}
+
+function getExtension(filename) {
+  const parts = String(filename || "").split(".");
+  return parts.length > 1 ? parts.pop().toLowerCase() : "";
+}
+
+function isEditableTextFile(filename) {
+  const ext = getExtension(filename);
+  return TEXT_EXTENSIONS.has(ext) || ext === "";
+}
+
+function openModal(modalEl) {
+  modalEl.classList.remove("hidden");
+}
+
+function closeModal(modalEl) {
+  modalEl.classList.add("hidden");
+}
+
+function openDrawer() {
+  els.drawerBackdrop.classList.remove("hidden");
+  els.navDrawer.classList.add("open");
+}
+
+function closeDrawer() {
+  els.drawerBackdrop.classList.add("hidden");
+  els.navDrawer.classList.remove("open");
+}
+
+function triggerTokenFilePicker() {
+  els.tokenTxtInput.value = "";
+  els.tokenTxtInput.click();
+}
+
+function extractTokenFromText(rawText) {
+  const lines = String(rawText || "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  for (const line of lines) {
+    const match = line.match(/(github_pat_[A-Za-z0-9_]+|ghp_[A-Za-z0-9]+|gho_[A-Za-z0-9]+|ghu_[A-Za-z0-9]+|ghs_[A-Za-z0-9]+)/);
+    if (match) return match[1];
+    if (/token\s*[:=]/i.test(line)) {
+      const val = line.split(/[:=]/).slice(1).join(":").trim().replace(/^["']|["']$/g, "");
+      if (val) return val;
+    }
+  }
+  return lines[0] ? lines[0].replace(/^["']|["']$/g, "") : "";
+}
+
+async function handleTokenTxtSelected(file) {
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const token = extractTokenFromText(text);
+    if (!token) {
+      showToast("Tệp không chứa token hợp lệ.", "error");
+      return;
+    }
+    state.token = token;
+    state.tokenLabel = file.name;
+    updateStatusBadges();
+    showToast(`Đã nạp token từ "${file.name}".`, "success");
+    await loadCurrentDirectory();
+  } catch (err) {
+    showToast(`Lỗi đọc tệp: ${err.message}`, "error");
+  }
+}
+
+function ensureTokenOrPrompt() {
+  if (state.token) return true;
+  showToast("Vui lòng chọn tệp .txt chứa token trước.", "info");
+  triggerTokenFilePicker();
+  return false;
+}
+
+function renderBreadcrumb() {
+  const rootPath = normalizeRepoPath(REPO_CONFIG.rootPath);
+  const current = normalizeRepoPath(state.currentPath);
+  els.currentPathLabel.textContent = `${current}/`;
+
+  const relative = current.startsWith(rootPath) ? current.slice(rootPath.length).replace(/^\/+/, "") : current;
+  const parts = relative ? relative.split("/").filter(Boolean) : [];
+
+  els.breadcrumbBar.innerHTML = "";
+
+  const rootBtn = document.createElement("button");
+  rootBtn.type = "button";
+  rootBtn.className = "crumb-btn";
+  rootBtn.textContent = rootPath;
+  rootBtn.addEventListener("click", () => navigateTo(rootPath));
+  els.breadcrumbBar.appendChild(rootBtn);
+
+  let acc = rootPath;
+  for (const part of parts) {
+    const sep = document.createElement("span");
+    sep.className = "crumb-sep";
+    sep.textContent = "/";
+    els.breadcrumbBar.appendChild(sep);
+
+    acc = `${acc}/${part}`;
+    const targetPath = acc;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "crumb-btn";
+    btn.textContent = part;
+    btn.addEventListener("click", () => navigateTo(targetPath));
+    els.breadcrumbBar.appendChild(btn);
+  }
+}
+
+function navigateTo(nextPath) {
+  const normalized = normalizeRepoPath(nextPath);
+  const rootPath = normalizeRepoPath(REPO_CONFIG.rootPath);
+  state.currentPath = normalized.startsWith(rootPath) ? normalized : rootPath;
+  state.searchQuery = "";
+  els.searchInput.value = "";
+  els.btnClearSearch.classList.add("hidden");
+  loadCurrentDirectory();
+}
+
+function navigateBack() {
+  const rootPath = normalizeRepoPath(REPO_CONFIG.rootPath);
+  const current = normalizeRepoPath(state.currentPath);
+  if (current === rootPath) {
+    showToast("Bạn đang ở thư mục gốc file/.", "info");
+    return;
+  }
+  const parent = current.split("/").slice(0, -1).join("/");
+  navigateTo(parent.startsWith(rootPath) ? parent : rootPath);
+}
+
+async function loadCurrentDirectory() {
+  renderBreadcrumb();
+  setLoading(true, "Đang tải danh sách từ GitHub...");
+  els.fileList.innerHTML = "";
+
+  try {
+    const rawItems = await listContents({
+      path: state.currentPath,
+      token: state.token
+    });
+
+    state.githubReachable = true;
+    updateStatusBadges();
+
+    const visibleItems = rawItems.filter((item) => item.name !== ".gitkeep");
+    visibleItems.sort((a, b) => {
+      if (a.type === b.type) return a.name.localeCompare(b.name, "vi");
+      return a.type === "dir" ? -1 : 1;
+    });
+
+    state.items = visibleItems;
+    renderFileList();
+  } catch (err) {
+    state.githubReachable = false;
+    updateStatusBadges();
+    state.items = [];
+    renderFileList();
+    showToast(err.message, "error");
+  } finally {
+    setLoading(false);
+  }
+}
+
+function renderFileList() {
+  const query = state.searchQuery.trim().toLowerCase();
+  const filtered = query
+    ? state.items.filter((item) => item.name.toLowerCase().includes(query))
+    : state.items;
+
+  els.fileList.innerHTML = "";
+
+  if (filtered.length === 0) {
+    els.emptyState.classList.remove("hidden");
+    if (query) {
+      els.emptyTitle.textContent = "Không tìm thấy kết quả";
+      els.emptyDesc.textContent = `Không có file hoặc thư mục nào khớp với "${state.searchQuery}".`;
+    } else {
+      els.emptyTitle.textContent = "Thư mục trống";
+      els.emptyDesc.textContent = "Nhấn + Upload hoặc File mới để tải dữ liệu lên thư mục này.";
+    }
+    return;
+  }
+
+  els.emptyState.classList.add("hidden");
+
+  for (const item of filtered) {
+    const isDir = item.type === "dir";
+    const ext = getExtension(item.name);
+
+    const li = document.createElement("li");
+    li.className = "file-item";
+
+    const mainRow = document.createElement("div");
+    mainRow.className = "file-item-main";
+
+    const icon = document.createElement("div");
+    icon.className = `file-type-icon ${isDir ? "folder" : ""}`;
+    icon.textContent = isDir ? "📁" : ext || "FILE";
+
+    const meta = document.createElement("div");
+    meta.className = "file-meta";
+
+    const title = document.createElement("p");
+    title.className = "file-name";
+    title.textContent = item.name;
+
+    const sub = document.createElement("p");
+    sub.className = "file-sub";
+    sub.textContent = isDir ? "Thư mục" : `${formatFileSize(item.size)} · ${item.path}`;
+
+    meta.appendChild(title);
+    meta.appendChild(sub);
+    mainRow.appendChild(icon);
+    mainRow.appendChild(meta);
+
+    mainRow.addEventListener("click", () => {
+      if (isDir) navigateTo(item.path);
+      else handlePreviewFile(item);
+    });
+
+    const actions = document.createElement("div");
+    actions.className = "file-actions";
+
+    if (isDir) {
+      const openBtn = document.createElement("button");
+      openBtn.type = "button";
+      openBtn.className = "btn btn-secondary btn-sm";
+      openBtn.textContent = "Mở thư mục";
+      openBtn.addEventListener("click", () => navigateTo(item.path));
+      actions.appendChild(openBtn);
+    } else {
+      const dlBtn = document.createElement("button");
+      dlBtn.type = "button";
+      dlBtn.className = "btn btn-secondary btn-sm";
+      dlBtn.textContent = "Tải xuống";
+      dlBtn.addEventListener("click", () => handleDownloadFile(item));
+      actions.appendChild(dlBtn);
+
+      if (isEditableTextFile(item.name)) {
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "btn btn-secondary btn-sm";
+        editBtn.textContent = "Sửa nội dung";
+        editBtn.addEventListener("click", () => handleOpenEditFile(item));
+        actions.appendChild(editBtn);
+      }
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn btn-danger btn-sm";
+      delBtn.textContent = "Xóa";
+      delBtn.addEventListener("click", () => handleDeleteFile(item));
+      actions.appendChild(delBtn);
+    }
+
+    li.appendChild(mainRow);
+    li.appendChild(actions);
+    els.fileList.appendChild(li);
+  }
+}
+
+async function handleUploadFiles(fileList) {
+  if (!fileList || fileList.length === 0) return;
+  if (!ensureTokenOrPrompt()) return;
+
+  const files = Array.from(fileList);
+  for (const file of files) {
+    const targetPath = `${state.currentPath}/${file.name}`.replace(/\/+/g, "/");
+    setLoading(true, `Đang tải lên ${file.name}...`);
+
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const base64Content = uint8ArrayToBase64(new Uint8Array(arrayBuffer));
+
+      let existingSha = null;
+      try {
+        const existing = await getFileItem({ path: targetPath, token: state.token });
+        if (existing && existing.sha) {
+          const confirmed = window.confirm(
+            `File "${file.name}" đã tồn tại tại ${targetPath}. Ghi đè bằng SHA hiện tại?`
+          );
+          if (!confirmed) {
+            showToast(`Đã bỏ qua "${file.name}".`, "info");
+            continue;
+          }
+          existingSha = existing.sha;
+        }
+      } catch {
+        // tạo mới
+      }
+
+      await putFileContent({
+        path: targetPath,
+        base64Content,
+        message: `CloudFiles: upload ${targetPath}`,
+        token: state.token,
+        sha: existingSha
+      });
+
+      showToast(`Đã tải lên "${file.name}".`, "success");
+    } catch (err) {
+      showToast(`Lỗi upload "${file.name}": ${err.message}`, "error");
+    }
+  }
+
+  els.fileInput.value = "";
+  await loadCurrentDirectory();
+}
+
+async function handleCreateFolder(folderName) {
+  if (!ensureTokenOrPrompt()) return;
+  const cleanName = folderName.trim().replace(/[\/:*?"<>|]/g, "-");
+  if (!cleanName) {
+    showToast("Tên thư mục không hợp lệ.", "error");
+    return;
+  }
+
+  const folderPath = `${state.currentPath}/${cleanName}`.replace(/\/+/g, "/");
+  setLoading(true, `Đang tạo thư mục ${cleanName}...`);
+  try {
+    await createGitHubFolder({ folderPath, token: state.token });
+    closeModal(els.folderModal);
+    els.folderNameInput.value = "";
+    showToast(`Đã tạo thư mục "${cleanName}".`, "success");
+    await loadCurrentDirectory();
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    setLoading(false);
+  }
+}
+
+function handleOpenNewFile() {
+  if (!ensureTokenOrPrompt()) return;
+  state.editingFile = null;
+  els.editorModalTitle.textContent = "Tạo file văn bản mới";
+  els.editorFileNameInput.value = "";
+  els.editorFileNameInput.disabled = false;
+  els.editorContentTextarea.value = "";
+  openModal(els.editorModal);
+}
+
+async function handleOpenEditFile(item) {
+  if (!ensureTokenOrPrompt()) return;
+  setLoading(true, `Đang mở ${item.name}...`);
+  try {
+    const fileData = await getFileItem({ path: item.path, token: state.token });
+    state.editingFile = { path: item.path, name: item.name, sha: fileData.sha };
+    els.editorModalTitle.textContent = `Sửa nội dung: ${item.name}`;
+    els.editorFileNameInput.value = item.name;
+    els.editorFileNameInput.disabled = true;
+    els.editorContentTextarea.value = base64ToUtf8String(fileData.content || "");
+    openModal(els.editorModal);
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    setLoading(false);
+  }
+}
+
+async function handleSaveEditor(e) {
+  e.preventDefault();
+  if (!ensureTokenOrPrompt()) return;
+
+  const base64Content = utf8StringToBase64(els.editorContentTextarea.value);
+  let targetPath = "";
+  let sha = null;
+  let commitMsg = "";
+
+  if (state.editingFile) {
+    targetPath = state.editingFile.path;
+    sha = state.editingFile.sha;
+    commitMsg = `CloudFiles: edit ${targetPath}`;
+  } else {
+    const rawName = els.editorFileNameInput.value.trim();
+    if (!rawName) {
+      showToast("Vui lòng nhập tên file.", "error");
+      return;
+    }
+    targetPath = `${state.currentPath}/${rawName}`.replace(/\/+/g, "/");
+    commitMsg = `CloudFiles: create ${targetPath}`;
+  }
+
+  setLoading(true, "Đang lưu file lên GitHub...");
+  try {
+    await putFileContent({
+      path: targetPath,
+      base64Content,
+      message: commitMsg,
+      token: state.token,
+      sha
+    });
+    closeModal(els.editorModal);
+    showToast("Đã lưu file lên GitHub.", "success");
+    await loadCurrentDirectory();
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    setLoading(false);
+  }
+}
+
+async function handleDeleteFile(item) {
+  if (!ensureTokenOrPrompt()) return;
+  if (!window.confirm(`Xóa file "${item.name}" khỏi GitHub?`)) return;
+
+  setLoading(true, `Đang xóa ${item.name}...`);
+  try {
+    const latest = await getFileItem({ path: item.path, token: state.token });
+    await deleteFileItem({
+      path: item.path,
+      sha: latest.sha,
+      token: state.token
+    });
+    showToast(`Đã xóa "${item.name}".`, "success");
+    await loadCurrentDirectory();
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    setLoading(false);
+  }
+}
+
+async function fetchFileBlobUrl(item) {
+  const fileData = await getFileItem({ path: item.path, token: state.token });
+  const bytes = base64ToUint8Array(fileData.content || "");
+  const ext = getExtension(item.name);
+  let mime = "application/octet-stream";
+  if (ext === "png") mime = "image/png";
+  else if (ext === "jpg" || ext === "jpeg") mime = "image/jpeg";
+  else if (ext === "gif") mime = "image/gif";
+  else if (ext === "svg") mime = "image/svg+xml";
+  else if (ext === "pdf") mime = "application/pdf";
+  else if (isEditableTextFile(item.name)) mime = "text/plain;charset=utf-8";
+
+  const blob = new Blob([bytes], { type: mime });
+  return { url: URL.createObjectURL(blob), bytes };
+}
+
+async function handleDownloadFile(item) {
+  setLoading(true, `Đang tải ${item.name}...`);
+  try {
+    const { url } = await fetchFileBlobUrl(item);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = item.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    showToast(`Đã tải xuống "${item.name}".`, "success");
+  } catch (err) {
+    showToast(`Lỗi tải file: ${err.message}`, "error");
+  } finally {
+    setLoading(false);
+  }
+}
+
+async function handlePreviewFile(item) {
+  const ext = getExtension(item.name);
+  setLoading(true, `Đang xem trước ${item.name}...`);
+  try {
+    const { url, bytes } = await fetchFileBlobUrl(item);
+    els.previewModalTitle.textContent = item.name;
+    els.btnPreviewDownload.href = url;
+    els.btnPreviewDownload.download = item.name;
+    els.previewBody.innerHTML = "";
+
+    if (IMAGE_EXTENSIONS.has(ext)) {
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = item.name;
+      els.previewBody.appendChild(img);
+    } else if (ext === "pdf") {
+      const iframe = document.createElement("iframe");
+      iframe.src = url;
+      els.previewBody.appendChild(iframe);
+    } else if (isEditableTextFile(item.name)) {
+      const pre = document.createElement("pre");
+      pre.className = "preview-text";
+      pre.textContent = new TextDecoder("utf-8").decode(bytes);
+      els.previewBody.appendChild(pre);
+    } else {
+      const p = document.createElement("p");
+      p.className = "modal-desc";
+      p.textContent = `File nhị phân (${formatFileSize(item.size)}). Nhấn "Tải xuống" để lưu về thiết bị.`;
+      els.previewBody.appendChild(p);
+    }
+
+    openModal(els.previewModal);
+  } catch (err) {
+    showToast(`Không thể xem file: ${err.message}`, "error");
+  } finally {
+    setLoading(false);
+  }
+}
+
+function bindEvents() {
+  els.btnBack.addEventListener("click", navigateBack);
+  els.btnRefresh.addEventListener("click", () => loadCurrentDirectory());
+
+  els.btnMenu.addEventListener("click", openDrawer);
+  els.btnCloseDrawer.addEventListener("click", closeDrawer);
+  els.drawerBackdrop.addEventListener("click", closeDrawer);
+
+  els.navRootDir.addEventListener("click", () => {
+    closeDrawer();
+    navigateTo(REPO_CONFIG.rootPath);
+  });
+
+  els.navPickTokenTxt.addEventListener("click", () => {
+    closeDrawer();
+    triggerTokenFilePicker();
+  });
+
+  els.navPasteToken.addEventListener("click", () => {
+    closeDrawer();
+    els.pasteTokenInput.value = "";
+    openModal(els.pasteTokenModal);
+  });
+
+  els.navClearToken.addEventListener("click", () => {
+    closeDrawer();
+    state.token = "";
+    state.tokenLabel = "";
+    updateStatusBadges();
+    showToast("Đã xóa token khỏi phiên hiện tại.", "info");
+  });
+
+  els.navRefreshList.addEventListener("click", async () => {
+    closeDrawer();
+    await loadCurrentDirectory();
+  });
+
+  els.btnLoadTokenQuick.addEventListener("click", triggerTokenFilePicker);
+  els.btnSelectTokenFromBanner.addEventListener("click", triggerTokenFilePicker);
+
+  els.tokenTxtInput.addEventListener("change", (e) => {
+    handleTokenTxtSelected(e.target.files?.[0]);
+  });
+
+  els.pasteTokenForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const token = extractTokenFromText(els.pasteTokenInput.value);
+    if (!token) {
+      showToast("Token không hợp lệ.", "error");
+      return;
+    }
+    state.token = token;
+    state.tokenLabel = "Đã dán thủ công";
+    els.pasteTokenInput.value = "";
+    closeModal(els.pasteTokenModal);
+    updateStatusBadges();
+    showToast("Đã nạp token thành công.", "success");
+    await loadCurrentDirectory();
+  });
+
+  els.searchInput.addEventListener("input", (e) => {
+    state.searchQuery = e.target.value;
+    els.btnClearSearch.classList.toggle("hidden", !state.searchQuery);
+    renderFileList();
+  });
+
+  els.btnClearSearch.addEventListener("click", () => {
+    state.searchQuery = "";
+    els.searchInput.value = "";
+    els.btnClearSearch.classList.add("hidden");
+    renderFileList();
+  });
+
+  els.btnUploadTrigger.addEventListener("click", () => {
+    if (!ensureTokenOrPrompt()) return;
+    els.fileInput.click();
+  });
+
+  els.fileInput.addEventListener("change", (e) => {
+    handleUploadFiles(e.target.files);
+  });
+
+  els.btnNewFolderTrigger.addEventListener("click", () => {
+    if (!ensureTokenOrPrompt()) return;
+    els.folderNameInput.value = "";
+    openModal(els.folderModal);
+  });
+
+  els.folderForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await handleCreateFolder(els.folderNameInput.value);
+  });
+
+  els.btnNewFileTrigger.addEventListener("click", handleOpenNewFile);
+  els.editorForm.addEventListener("submit", handleSaveEditor);
+
+  document.querySelectorAll("[data-close-modal]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.getAttribute("data-close-modal");
+      const modal = document.getElementById(id);
+      if (modal) closeModal(modal);
+    });
+  });
+
+  document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop) closeModal(backdrop);
+    });
+  });
+}
+
+async function bootstrap() {
+  bindEvents();
+  updateStatusBadges();
+  renderBreadcrumb();
+  await loadCurrentDirectory();
+}
+
+bootstrap();
