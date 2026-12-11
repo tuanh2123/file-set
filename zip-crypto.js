@@ -1,5 +1,5 @@
-// Tạo và giải nén file ZIP có mật khẩu (hỗ trợ ZipCrypto & WinZip AES-128/192/256 + Deflate/Store)
-// Không dùng thư viện ngoài, chạy trực tiếp bằng Web Crypto API & DecompressionStream/CompressionStream.
+// Giải nén tệp ZIP (hỗ trợ ZipCrypto & WinZip AES-128/192/256 + Deflate/Store)
+// Không dùng thư viện ngoài, chạy trực tiếp bằng Web Crypto API & DecompressionStream.
 
 const CRC32_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -46,17 +46,6 @@ class ZipCryptoState {
     for (let i = 0; i < cipherBytes.length; i++) {
       const c = cipherBytes[i] ^ this.decryptByte();
       this.updateKeys(c);
-      out[i] = c;
-    }
-    return out;
-  }
-
-  encryptBytes(plainBytes) {
-    const out = new Uint8Array(plainBytes.length);
-    for (let i = 0; i < plainBytes.length; i++) {
-      const p = plainBytes[i];
-      const c = p ^ this.decryptByte();
-      this.updateKeys(p);
       out[i] = c;
     }
     return out;
@@ -146,7 +135,6 @@ async function decryptWinZipAes(encryptedPayload, password, aesStrengthByte) {
     ["decrypt"]
   );
 
-  // WinZip AES-CTR sử dụng little-endian counter bắt đầu từ 1 ở 8 byte đầu
   const plain = new Uint8Array(cipherText.length);
   const blockSize = 16;
   const totalBlocks = Math.ceil(cipherText.length / blockSize);
@@ -189,7 +177,6 @@ export function inspectZipEntries(zipBuffer) {
   const bytes = new Uint8Array(zipBuffer);
   const view = new DataView(zipBuffer);
 
-  // Tìm End of Central Directory (0x06054b50)
   let eocdOffset = -1;
   const minOffset = Math.max(0, bytes.length - 65557);
   for (let i = bytes.length - 22; i >= minOffset; i--) {
@@ -309,101 +296,4 @@ export async function extractZipEntryText(zipBuffer, entry, password = "") {
   }
 
   return new TextDecoder("utf-8", { fatal: false }).decode(plainBytes);
-}
-
-export function createEncryptedTokenZip({ tokenText, password = "", innerFileName = "token.txt" }) {
-  const enc = new TextEncoder();
-  const nameBytes = enc.encode(innerFileName);
-  const plainBytes = enc.encode(tokenText);
-  const fileCrc = crc32(plainBytes);
-
-  const now = new Date();
-  const dosTime =
-    ((now.getHours() & 0x1f) << 11) |
-    ((now.getMinutes() & 0x3f) << 5) |
-    ((Math.floor(now.getSeconds() / 2)) & 0x1f);
-  const dosDate =
-    (((Math.max(1980, now.getFullYear()) - 1980) & 0x7f) << 9) |
-    (((now.getMonth() + 1) & 0x0f) << 5) |
-    (now.getDate() & 0x1f);
-
-  const usePassword = Boolean(password && password.length > 0);
-  const flags = usePassword ? 0x0801 : 0x0800; // bit 0 = encrypted, bit 11 = UTF-8 filename
-
-  let payloadBytes;
-  if (usePassword) {
-    const zc = new ZipCryptoState(enc.encode(password));
-    const header = new Uint8Array(12);
-    crypto.getRandomValues(header);
-    header[11] = (fileCrc >>> 24) & 0xff;
-    const encHeader = zc.encryptBytes(header);
-    const encData = zc.encryptBytes(plainBytes);
-    payloadBytes = new Uint8Array(12 + encData.length);
-    payloadBytes.set(encHeader, 0);
-    payloadBytes.set(encData, 12);
-  } else {
-    payloadBytes = plainBytes;
-  }
-
-  const localHeaderSize = 30 + nameBytes.length;
-  const centralHeaderSize = 46 + nameBytes.length;
-  const eocdSize = 22;
-  const totalSize = localHeaderSize + payloadBytes.length + centralHeaderSize + eocdSize;
-
-  const out = new Uint8Array(totalSize);
-  const view = new DataView(out.buffer);
-  let pos = 0;
-
-  // Local File Header
-  view.setUint32(pos, 0x04034b50, true);
-  view.setUint16(pos + 4, 20, true);
-  view.setUint16(pos + 6, flags, true);
-  view.setUint16(pos + 8, 0, true); // STORE
-  view.setUint16(pos + 10, dosTime, true);
-  view.setUint16(pos + 12, dosDate, true);
-  view.setUint32(pos + 14, fileCrc, true);
-  view.setUint32(pos + 18, payloadBytes.length, true);
-  view.setUint32(pos + 22, plainBytes.length, true);
-  view.setUint16(pos + 26, nameBytes.length, true);
-  view.setUint16(pos + 28, 0, true);
-  out.set(nameBytes, pos + 30);
-  pos += localHeaderSize;
-
-  // File Payload
-  out.set(payloadBytes, pos);
-  pos += payloadBytes.length;
-
-  // Central Directory Header
-  const cdOffset = pos;
-  view.setUint32(pos, 0x02014b50, true);
-  view.setUint16(pos + 4, 20, true);
-  view.setUint16(pos + 6, 20, true);
-  view.setUint16(pos + 8, flags, true);
-  view.setUint16(pos + 10, 0, true);
-  view.setUint16(pos + 12, dosTime, true);
-  view.setUint16(pos + 14, dosDate, true);
-  view.setUint32(pos + 16, fileCrc, true);
-  view.setUint32(pos + 20, payloadBytes.length, true);
-  view.setUint32(pos + 24, plainBytes.length, true);
-  view.setUint16(pos + 28, nameBytes.length, true);
-  view.setUint16(pos + 30, 0, true);
-  view.setUint16(pos + 32, 0, true);
-  view.setUint16(pos + 34, 0, true);
-  view.setUint16(pos + 36, 0, true);
-  view.setUint32(pos + 38, 0, true);
-  view.setUint32(pos + 42, 0, true);
-  out.set(nameBytes, pos + 46);
-  pos += centralHeaderSize;
-
-  // End of Central Directory
-  view.setUint32(pos, 0x06054b50, true);
-  view.setUint16(pos + 4, 0, true);
-  view.setUint16(pos + 6, 0, true);
-  view.setUint16(pos + 8, 1, true);
-  view.setUint16(pos + 10, 1, true);
-  view.setUint32(pos + 12, centralHeaderSize, true);
-  view.setUint32(pos + 16, cdOffset, true);
-  view.setUint16(pos + 20, 0, true);
-
-  return new Blob([out], { type: "application/zip" });
 }

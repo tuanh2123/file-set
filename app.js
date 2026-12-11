@@ -12,7 +12,6 @@ import {
   utf8StringToBase64
 } from "./github-api.js";
 import {
-  createEncryptedTokenZip,
   extractZipEntryText,
   inspectZipEntries
 } from "./zip-crypto.js";
@@ -23,6 +22,7 @@ const TEXT_EXTENSIONS = new Set([
 ]);
 
 const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg"]);
+const TOKEN_ZIP_REPO_PATH = "token/1/2/3/4/5/6/7/8/9/10/token.zip";
 
 const state = {
   token: "",
@@ -43,7 +43,7 @@ const els = {
   tokenStatusBadge: document.getElementById("tokenStatusBadge"),
   githubStatusBadge: document.getElementById("githubStatusBadge"),
   btnLoadTokenQuick: document.getElementById("btnLoadTokenQuick"),
-  btnExportTokenZipQuick: document.getElementById("btnExportTokenZipQuick"),
+  btnDownloadTokenZipQuick: document.getElementById("btnDownloadTokenZipQuick"),
   searchInput: document.getElementById("searchInput"),
   btnClearSearch: document.getElementById("btnClearSearch"),
   btnUploadTrigger: document.getElementById("btnUploadTrigger"),
@@ -67,20 +67,12 @@ const els = {
   navRootDir: document.getElementById("navRootDir"),
   navPickTokenFile: document.getElementById("navPickTokenFile"),
   navDownloadTokenZip: document.getElementById("navDownloadTokenZip"),
-  navPasteToken: document.getElementById("navPasteToken"),
   navClearToken: document.getElementById("navClearToken"),
   navRefreshList: document.getElementById("navRefreshList"),
   unlockZipModal: document.getElementById("unlockZipModal"),
   unlockZipFileName: document.getElementById("unlockZipFileName"),
   unlockZipForm: document.getElementById("unlockZipForm"),
   unlockZipPasswordInput: document.getElementById("unlockZipPasswordInput"),
-  exportZipModal: document.getElementById("exportZipModal"),
-  exportZipForm: document.getElementById("exportZipForm"),
-  exportTokenInput: document.getElementById("exportTokenInput"),
-  exportZipPasswordInput: document.getElementById("exportZipPasswordInput"),
-  pasteTokenModal: document.getElementById("pasteTokenModal"),
-  pasteTokenForm: document.getElementById("pasteTokenForm"),
-  pasteTokenInput: document.getElementById("pasteTokenInput"),
   folderModal: document.getElementById("folderModal"),
   folderForm: document.getElementById("folderForm"),
   folderNameInput: document.getElementById("folderNameInput"),
@@ -176,11 +168,54 @@ function triggerTokenFilePicker() {
   els.tokenFileInput.click();
 }
 
-function openExportZipModal() {
-  els.exportTokenInput.value = state.token || "";
-  els.exportZipPasswordInput.value = "";
-  els.exportZipPasswordInput.type = "password";
-  openModal(els.exportZipModal);
+async function handleDownloadTokenFromWebsite() {
+  const candidates = [
+    TOKEN_ZIP_REPO_PATH,
+    `${REPO_CONFIG.rootPath}/${TOKEN_ZIP_REPO_PATH}`,
+    "token/1/2/3/4/5/6/7/8/9/10/token.txt",
+    `${REPO_CONFIG.rootPath}/token.zip`,
+    `${REPO_CONFIG.rootPath}/token.txt`,
+    "token.zip",
+    "token.txt"
+  ];
+
+  setLoading(true, "Đang tải token.zip từ website...");
+  try {
+    let found = null;
+    for (const candidatePath of candidates) {
+      try {
+        const item = await getFileItem({ path: candidatePath, token: state.token });
+        if (item && item.content) {
+          found = item;
+          break;
+        }
+      } catch {
+        // thử đường dẫn tiếp theo
+      }
+    }
+
+    if (!found) {
+      throw new Error(`Không tìm thấy tệp tại ${TOKEN_ZIP_REPO_PATH}.`);
+    }
+
+    const bytes = base64ToUint8Array(found.content);
+    const isZip = found.name.toLowerCase().endsWith(".zip");
+    const blob = new Blob([bytes], { type: isZip ? "application/zip" : "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = found.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+
+    showToast(`Đã tải "${found.name}" (${found.path}) về máy.`, "success");
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    setLoading(false);
+  }
 }
 
 function extractTokenFromText(rawText) {
@@ -208,7 +243,7 @@ async function applyExtractedToken(rawText, label) {
   state.token = token;
   state.tokenLabel = label;
   updateStatusBadges();
-  showToast(`Đã nạp token từ "${label}".`, "success");
+  showToast(`Đã nạp token từ "${label}" lên website.`, "success");
   await loadCurrentDirectory();
 }
 
@@ -278,46 +313,9 @@ async function handleUnlockZipSubmit(e) {
   }
 }
 
-function handleExportTokenZipSubmit(e) {
-  e.preventDefault();
-  const token = extractTokenFromText(els.exportTokenInput.value);
-  if (!token) {
-    showToast("Vui lòng nhập GitHub Token hợp lệ.", "error");
-    return;
-  }
-
-  const password = els.exportZipPasswordInput.value;
-  try {
-    const zipBlob = createEncryptedTokenZip({
-      tokenText: `${token}\n`,
-      password,
-      innerFileName: "token.txt"
-    });
-    const url = URL.createObjectURL(zipBlob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "token.zip";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-
-    els.exportZipPasswordInput.value = "";
-    closeModal(els.exportZipModal);
-    showToast(
-      password
-        ? "Đã tạo và tải xuống token.zip (có mật khẩu)."
-        : "Đã tạo và tải xuống token.zip.",
-      "success"
-    );
-  } catch (err) {
-    showToast(`Không thể tạo token.zip: ${err.message}`, "error");
-  }
-}
-
 function ensureTokenOrPrompt() {
   if (state.token) return true;
-  showToast("Vui lòng chọn tệp token.zip hoặc .txt trước.", "info");
+  showToast("Vui lòng nạp tệp token (.zip hoặc .txt) lên website trước.", "info");
   triggerTokenFilePicker();
   return false;
 }
@@ -763,15 +761,9 @@ function bindEvents() {
     triggerTokenFilePicker();
   });
 
-  els.navDownloadTokenZip.addEventListener("click", () => {
+  els.navDownloadTokenZip.addEventListener("click", async () => {
     closeDrawer();
-    openExportZipModal();
-  });
-
-  els.navPasteToken.addEventListener("click", () => {
-    closeDrawer();
-    els.pasteTokenInput.value = "";
-    openModal(els.pasteTokenModal);
+    await handleDownloadTokenFromWebsite();
   });
 
   els.navClearToken.addEventListener("click", () => {
@@ -789,31 +781,14 @@ function bindEvents() {
 
   els.btnLoadTokenQuick.addEventListener("click", triggerTokenFilePicker);
   els.btnSelectTokenFromBanner.addEventListener("click", triggerTokenFilePicker);
-  els.btnExportTokenZipQuick.addEventListener("click", openExportZipModal);
-  els.btnDownloadZipFromBanner.addEventListener("click", openExportZipModal);
+  els.btnDownloadTokenZipQuick.addEventListener("click", handleDownloadTokenFromWebsite);
+  els.btnDownloadZipFromBanner.addEventListener("click", handleDownloadTokenFromWebsite);
 
   els.tokenFileInput.addEventListener("change", (e) => {
     handleTokenFileSelected(e.target.files?.[0]);
   });
 
   els.unlockZipForm.addEventListener("submit", handleUnlockZipSubmit);
-  els.exportZipForm.addEventListener("submit", handleExportTokenZipSubmit);
-
-  els.pasteTokenForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const token = extractTokenFromText(els.pasteTokenInput.value);
-    if (!token) {
-      showToast("Token không hợp lệ.", "error");
-      return;
-    }
-    state.token = token;
-    state.tokenLabel = "Đã dán thủ công";
-    els.pasteTokenInput.value = "";
-    closeModal(els.pasteTokenModal);
-    updateStatusBadges();
-    showToast("Đã nạp token thành công.", "success");
-    await loadCurrentDirectory();
-  });
 
   document.querySelectorAll("[data-toggle-pw]").forEach((btn) => {
     btn.addEventListener("click", () => {

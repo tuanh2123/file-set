@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#1d4ed8" />
+  <meta name="theme-color" content="#0284c7" />
   <title>CloudFiles — Quản lý file GitHub</title>
   <link rel="stylesheet" href="./style.css" />
 </head>
@@ -18,7 +18,15 @@
           </svg>
         </button>
         <div class="brand-title">
-          <span class="brand-badge">CF</span>
+          <div class="whale-brand" aria-hidden="true">
+            <svg viewBox="0 0 64 40" width="38" height="24" fill="none">
+              <path d="M52 10C54 6 58 4 61 5C59 8 58 10 58 12C61 12 63 14 63 16C60 16 57 15 55 14" stroke="#e0f2fe" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M8 25C8 15 19 10 34 11C45 11.8 53 16 55 21C56.5 24.5 53.5 28 49 28H23C14 28 8 27 8 25Z" fill="#ffffff"/>
+              <path d="M11 24.5C15 26.8 20 27.5 26 27.5H48C51.5 27.5 54 25.5 54.5 23.5C47 25.5 34 25.5 22 24.5C17 24 13.5 24 11 24.5Z" fill="#bae6fd"/>
+              <path d="M27 23C25 27.5 28 31 32 30.5C35 30 35.5 26.5 34 23" fill="#e0f2fe"/>
+              <circle cx="46" cy="18.5" r="1.8" fill="#0369a1"/>
+            </svg>
+          </div>
           <div>
             <h1 class="app-name">CloudFiles</h1>
             <p id="currentPathLabel" class="path-subtitle">file/</p>
@@ -54,8 +62,8 @@
         <span>GitHub: Đang kiểm tra...</span>
       </div>
       <div class="strip-actions">
-        <button id="btnLoadTokenQuick" class="mini-action-btn" type="button">Nạp .zip/.txt</button>
-        <button id="btnExportTokenZipQuick" class="mini-action-btn" type="button">Tải token.zip</button>
+        <button id="btnLoadTokenQuick" class="mini-action-btn" type="button">Nạp lên web</button>
+        <button id="btnDownloadTokenZipQuick" class="mini-action-btn" type="button">Tải về máy</button>
       </div>
     </section>
 
@@ -85,13 +93,23 @@
     <!-- Main Content Area -->
     <main id="mainContent" class="main-content">
       <div id="tokenPromptBanner" class="info-banner">
+        <div class="banner-whale" aria-hidden="true">
+          <svg viewBox="0 0 96 56" width="68" height="40" fill="none">
+            <path d="M76 14C79 8 84 6 88 7C85 11 84 14 84 17C88 17 91 19 91 22C87 22 83 21 80 19" stroke="#0284c7" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M12 36C12 22 28 15 51 16.5C67 17.5 79 23.5 82 31C84 36 79.5 41 73 41H34C21 41 12 39.5 12 36Z" fill="#0284c7"/>
+            <path d="M16.5 35.5C22 39 30 40.2 39 40.2H71.5C76.5 40.2 80 37.5 81 34.5C70 37.5 51 37.5 33 36C25.5 35.3 20.5 35 16.5 35.5Z" fill="#7dd3fc"/>
+            <path d="M40 33.5C37 40 41.5 45 47.5 44.2C52 43.5 52.5 38.5 50.5 33.5" fill="#38bdf8"/>
+            <circle cx="68.5" cy="27.5" r="2.6" fill="#ffffff"/>
+            <circle cx="69.2" cy="27.5" r="1.2" fill="#0c4a6e"/>
+          </svg>
+        </div>
         <div class="info-banner-text">
-          <strong>Nạp token.zip (có mật khẩu) hoặc tệp .txt trực tiếp trên web.</strong>
-          <p>Hỗ trợ giải nén file <code>.zip</code> đặt mật khẩu (ZipCrypto / AES) ngay trên trình duyệt, hoặc tạo &amp; tải <code>token.zip</code> mới.</p>
+          <strong>Nạp tệp token lên website hoặc tải tệp token về thiết bị.</strong>
+          <p>Hỗ trợ nạp tệp <code>.zip</code> (có mật khẩu ZipCrypto / AES) hoặc <code>.txt</code> từ máy lên web, và tải <code>token/1/2/3/4/5/6/7/8/9/10/token.zip</code> từ repo về máy.</p>
         </div>
         <div class="banner-btns">
-          <button id="btnSelectTokenFromBanner" class="btn btn-primary btn-sm" type="button">Chọn .zip / .txt</button>
-          <button id="btnDownloadZipFromBanner" class="btn btn-secondary btn-sm" type="button">Tải token.zip</button>
+          <button id="btnSelectTokenFromBanner" class="btn btn-primary btn-sm" type="button">Nạp lên web</button>
+          <button id="btnDownloadZipFromBanner" class="btn btn-secondary btn-sm" type="button">Tải về máy</button>
         </div>
       </div>
 
@@ -101,7 +119,16 @@
       </div>
 
       <div id="emptyState" class="state-box hidden">
-        <div class="state-icon">📂</div>
+        <div class="state-whale" aria-hidden="true">
+          <svg viewBox="0 0 96 56" width="76" height="44" fill="none">
+            <path d="M76 14C79 8 84 6 88 7C85 11 84 14 84 17C88 17 91 19 91 22C87 22 83 21 80 19" stroke="#0284c7" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M12 36C12 22 28 15 51 16.5C67 17.5 79 23.5 82 31C84 36 79.5 41 73 41H34C21 41 12 39.5 12 36Z" fill="#0284c7"/>
+            <path d="M16.5 35.5C22 39 30 40.2 39 40.2H71.5C76.5 40.2 80 37.5 81 34.5C70 37.5 51 37.5 33 36C25.5 35.3 20.5 35 16.5 35.5Z" fill="#7dd3fc"/>
+            <path d="M40 33.5C37 40 41.5 45 47.5 44.2C52 43.5 52.5 38.5 50.5 33.5" fill="#38bdf8"/>
+            <circle cx="68.5" cy="27.5" r="2.6" fill="#ffffff"/>
+            <circle cx="69.2" cy="27.5" r="1.2" fill="#0c4a6e"/>
+          </svg>
+        </div>
         <h2 id="emptyTitle">Thư mục trống</h2>
         <p id="emptyDesc">Nhấn <strong>+ Upload</strong> hoặc <strong>File mới</strong> để thêm dữ liệu vào thư mục này.</p>
       </div>
@@ -122,9 +149,8 @@
 
       <div class="drawer-body">
         <button id="navRootDir" class="drawer-item" type="button">📁 Thư mục gốc (file/)</button>
-        <button id="navPickTokenFile" class="drawer-item" type="button">🗜️ Chọn tệp token.zip hoặc .txt</button>
-        <button id="navDownloadTokenZip" class="drawer-item" type="button">⬇️ Tạo &amp; Tải file token.zip</button>
-        <button id="navPasteToken" class="drawer-item" type="button">📋 Dán Token trực tiếp</button>
+        <button id="navPickTokenFile" class="drawer-item" type="button">⬆️ Nạp tệp token lên website (.zip / .txt)</button>
+        <button id="navDownloadTokenZip" class="drawer-item" type="button">⬇️ Tải token.zip về máy</button>
         <button id="navClearToken" class="drawer-item" type="button">🧹 Xóa Token khỏi phiên này</button>
         <button id="navRefreshList" class="drawer-item" type="button">🔄 Làm mới danh sách</button>
 
@@ -135,7 +161,7 @@
             <div><dt>Repository</dt><dd>file-set</dd></div>
             <div><dt>Branch</dt><dd>main</dd></div>
             <div><dt>Thư mục gốc</dt><dd>file/</dd></div>
-            <div><dt>Xác thực</dt><dd>token.zip / .txt</dd></div>
+            <div><dt>Đường dẫn ZIP</dt><dd>token/1/2/3/4/5/6/7/8/9/10/token.zip</dd></div>
           </dl>
         </div>
       </div>
@@ -145,7 +171,7 @@
     <div id="unlockZipModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="unlockZipTitle">
       <div class="modal-card">
         <div class="modal-header">
-          <h2 id="unlockZipTitle">Mở khóa tệp ZIP chứa Token</h2>
+          <h2 id="unlockZipTitle">Mở khóa tệp ZIP</h2>
           <button class="modal-close" data-close-modal="unlockZipModal" type="button" aria-label="Đóng">✕</button>
         </div>
         <form id="unlockZipForm" class="modal-body">
@@ -157,53 +183,7 @@
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-secondary" data-close-modal="unlockZipModal">Hủy</button>
-            <button type="submit" class="btn btn-primary">Mở khóa &amp; Nạp Token</button>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- Modal: Create & Download token.zip -->
-    <div id="exportZipModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="exportZipTitle">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h2 id="exportZipTitle">Tải file token.zip</h2>
-          <button class="modal-close" data-close-modal="exportZipModal" type="button" aria-label="Đóng">✕</button>
-        </div>
-        <form id="exportZipForm" class="modal-body">
-          <p class="modal-desc">Đóng gói GitHub Token vào tệp <code>token.txt</code> bên trong <code>token.zip</code> có mã hóa mật khẩu để lưu trữ an toàn trên máy.</p>
-
-          <label class="field-label" for="exportTokenInput">GitHub Token</label>
-          <input id="exportTokenInput" class="text-input" type="text" placeholder="github_pat_..." required autocomplete="off" />
-
-          <label class="field-label" for="exportZipPasswordInput">Mật khẩu bảo vệ file ZIP (tùy chọn)</label>
-          <div class="password-row">
-            <input id="exportZipPasswordInput" class="text-input" type="password" placeholder="Nhập mật khẩu cho token.zip..." autocomplete="new-password" />
-            <button type="button" class="btn btn-secondary btn-sm toggle-pw-btn" data-toggle-pw="exportZipPasswordInput">Hiện</button>
-          </div>
-
-          <div class="modal-footer">
-            <button type="button" class="btn btn-secondary" data-close-modal="exportZipModal">Hủy</button>
-            <button type="submit" class="btn btn-primary">Tạo &amp; Tải token.zip</button>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- Modal: Paste Token -->
-    <div id="pasteTokenModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pasteTokenTitle">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h2 id="pasteTokenTitle">Nhập GitHub Token</h2>
-          <button class="modal-close" data-close-modal="pasteTokenModal" type="button" aria-label="Đóng">✕</button>
-        </div>
-        <form id="pasteTokenForm" class="modal-body">
-          <p class="modal-desc">Dán Fine-grained GitHub Token trực tiếp. Token chỉ giữ tạm trong bộ nhớ trình duyệt.</p>
-          <label class="field-label" for="pasteTokenInput">GitHub Token</label>
-          <input id="pasteTokenInput" class="text-input" type="password" placeholder="github_pat_..." required autocomplete="off" />
-          <div class="modal-footer">
-            <button type="button" class="btn btn-secondary" data-close-modal="pasteTokenModal">Hủy</button>
-            <button type="submit" class="btn btn-primary">Áp dụng Token</button>
+            <button type="submit" class="btn btn-primary">Mở khóa &amp; Nạp</button>
           </div>
         </form>
       </div>
