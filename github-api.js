@@ -114,7 +114,7 @@ export async function getFileItem({ path, token }) {
 
 export async function putFileContent({ path, base64Content, message, token, sha = null }) {
   if (!token) {
-    throw new Error("Chưa nạp GitHub Token từ tệp .txt.");
+    throw new Error("Chưa nạp GitHub Token.");
   }
 
   const encodedPath = encodeRepoPath(path);
@@ -160,7 +160,7 @@ export async function createGitHubFolder({ folderPath, token }) {
 
 export async function deleteFileItem({ path, sha, token }) {
   if (!token) {
-    throw new Error("Chưa nạp GitHub Token từ tệp .txt.");
+    throw new Error("Chưa nạp GitHub Token.");
   }
   if (!sha) {
     throw new Error("Thiếu SHA của file cần xóa.");
