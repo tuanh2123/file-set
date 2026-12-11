@@ -51,13 +51,45 @@ export function createRealisticWhaleSVG({ width = 164, height = 76, variant = "s
   return svg;
 }
 
+export function createPinWhaleMedia({ width = 170, height = 78 } = {}) {
+  const wrap = document.createElement("div");
+  wrap.className = "pin-whale-wrap";
+  wrap.style.width = `${width}px`;
+  wrap.style.height = `${height}px`;
+
+  const img = document.createElement("img");
+  img.className = "pin-whale-img";
+  img.src = "https://pin.it/79haUGGTk";
+  img.alt = "Cá voi di chuyển";
+  img.loading = "eager";
+  img.referrerPolicy = "no-referrer";
+
+  const fallbackSvg = createRealisticWhaleSVG({ width, height, variant: "mid_fallback" });
+  fallbackSvg.classList.add("pin-whale-fallback");
+
+  img.addEventListener("error", () => {
+    img.classList.add("hidden");
+    fallbackSvg.classList.remove("hidden");
+  }, { once: true });
+
+  fallbackSvg.classList.add("hidden");
+  wrap.appendChild(img);
+  wrap.appendChild(fallbackSvg);
+
+  return wrap;
+}
+
 export function mountWhales() {
   document.querySelectorAll("[data-whale-slot]").forEach((slot) => {
     const type = slot.getAttribute("data-whale-slot");
     const w = Number(slot.getAttribute("data-whale-w") || 120);
     const h = Number(slot.getAttribute("data-whale-h") || 56);
     slot.innerHTML = "";
-    slot.appendChild(createRealisticWhaleSVG({ width: w, height: h, variant: type || "default" }));
+    if (type === "mid") {
+      slot.appendChild(createPinWhaleMedia({ width: w, height: h }));
+    } else {
+      slot.appendChild(createRealisticWhaleSVG({ width: w, height: h, variant: type || "default" }));
+    }
   });
 }
 
