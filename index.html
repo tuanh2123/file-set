@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1265e8">
+<title>CloudFiles — GitHub Storage</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><a class="brand"><span class="logo">CF</span><span>CloudFiles<small>FIREBASE TOKEN VAULT + GITHUB STORAGE</small></span></a><div class="topright"><span id="who" class="muted">Chưa đăng nhập</span><button id="logout" class="btn ghost" hidden>Đăng xuất</button></div></header>
+<main class="wrap">
+<section id="authPanel" class="auth card">
+ <div class="heroIcon">☁</div><p class="eyebrow">CLOUD FILE MANAGEMENT</p><h1>Lưu trữ file qua GitHub</h1><p class="muted">Đăng nhập để kết nối tài khoản và quản lý repository của bạn.</p>
+ <div class="tabs"><button id="loginTab" class="tab active">Đăng nhập</button><button id="registerTab" class="tab">Tạo tài khoản</button></div>
+ <label>Email<input id="email" type="email" placeholder="ban@email.com" autocomplete="email"></label>
+ <label>Mật khẩu Firebase<input id="password" type="password" placeholder="Ít nhất 6 ký tự" autocomplete="current-password"></label>
+ <button id="authSubmit" class="btn primary wide">Đăng nhập</button><p id="authMsg" class="note"></p>
+</section>
+<section id="appPanel" hidden>
+ <div class="heading"><div><p class="eyebrow">KHÔNG GIAN CỦA BẠN</p><h1>Quản lý tệp</h1><p class="muted">File được lưu trong repository GitHub tại thư mục <b>file/</b> của repository GitHub.</p></div><button id="addRepo" class="btn primary">＋ Kết nối repository</button></div>
+ <div class="stats"><div class="card stat"><b id="repoCount">0</b><span>Repository</span></div><div class="card stat"><b id="fileCount">0</b><span>Tệp trong thư mục</span></div><div class="card stat"><b id="branchName">—</b><span>Branch hiện tại</span></div></div>
+ <div class="card controls"><div class="field"><label>Repository đã kết nối</label><select id="repoSelect"></select></div><div class="field"><label>Thư mục hiện tại</label><div class="pathrow"><span id="pathLabel">/file</span><button id="upFolder" class="btn ghost small">Lên một cấp</button></div></div><div class="actions"><button id="uploadBtn" class="btn primary">↑ Tải file lên</button><input id="fileInput" type="file" multiple hidden><button id="newFolder" class="btn ghost">＋ Tạo thư mục</button><button id="refresh" class="btn ghost">↻ Làm mới</button></div></div>
+ <div class="card files"><div class="filehead"><b>Nội dung repository</b><input id="search" placeholder="Tìm file..."></div><div id="fileGrid" class="grid"><div class="empty">Chưa có repository. Hãy kết nối GitHub để bắt đầu.</div></div></div>
+</section>
+</main>
+<dialog id="repoDialog"><div class="modalHead"><div><p class="eyebrow">GITHUB CONNECTION</p><h2>Kết nối repository</h2></div><button class="x" data-close="repoDialog">×</button></div><div class="modalBody">
+<label>GitHub username / organization<input id="ghOwner" value="tuanh2123" placeholder="username"></label><label>Tên repository<input id="ghRepo" value="file-set" placeholder="my-storage"></label><label>Branch<input id="ghBranch" value="main"></label><label>Personal access token<input id="ghToken" type="password" placeholder="github_pat_..."></label>
+<div class="security">Token sẽ được mã hóa AES-GCM ngay trên trình duyệt trước khi lưu Firebase. Hãy đặt mật khẩu két riêng bên dưới và ghi nhớ nó.</div>
+<label>Mật khẩu két mã hóa<input id="vaultPassword" type="password" placeholder="Ít nhất 8 ký tự"></label>
+<div class="modalActions"><button id="testGithub" class="btn ghost">Kiểm tra GitHub</button><button id="saveRepo" class="btn primary">Mã hóa & lưu</button></div><p id="repoMsg" class="note"></p></div></dialog>
+<dialog id="vaultDialog"><div class="modalHead"><div><p class="eyebrow">ENCRYPTED TOKEN VAULT</p><h2>Mở két GitHub</h2></div><button class="x" data-close="vaultDialog">×</button></div><div class="modalBody"><p class="muted">Nhập mật khẩu két đã dùng khi lưu token này.</p><label>Mật khẩu két<input id="unlockPassword" type="password" placeholder="Mật khẩu két"></label><div class="modalActions"><button id="unlock" class="btn primary">Mở khóa</button></div><p id="vaultMsg" class="note"></p></div></dialog>
+<dialog id="editorDialog"><div class="modalHead"><h2 id="editorName">Chỉnh sửa file</h2><button class="x" data-close="editorDialog">×</button></div><div class="modalBody"><textarea id="editorText" spellcheck="false"></textarea><div class="modalActions"><button id="downloadFile" class="btn ghost">Tải xuống</button><button id="saveFile" class="btn primary">Lưu lên GitHub</button></div></div></dialog>
+<div id="toast" class="toast"></div>
+<script type="module" src="app.js"></script>
+</body></html>
