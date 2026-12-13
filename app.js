@@ -23,7 +23,7 @@ const TEXT_EXTENSIONS = new Set([
 ]);
 
 const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg"]);
-const TOKEN_ZIP_REPO_PATH = "token/1/2/3/4/5/6/7/8/9/10/token.zip";
+const TOKEN_ZIP_REPO_PATH = "token/token.zip";
 const TOKEN_STORAGE_KEY = "cloudfiles_saved_token_v1";
 
 function loadSavedToken() {
