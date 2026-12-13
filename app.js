@@ -215,7 +215,7 @@ async function handleDownloadTokenFromWebsite() {
   const candidates = [
     TOKEN_ZIP_REPO_PATH,
     `${REPO_CONFIG.rootPath}/${TOKEN_ZIP_REPO_PATH}`,
-    "token/1/2/3/4/5/6/7/8/9/10/token.txt",
+    "token//token.txt",
     `${REPO_CONFIG.rootPath}/token.zip`,
     `${REPO_CONFIG.rootPath}/token.txt`,
     "token.zip",
