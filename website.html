@@ -65,7 +65,12 @@
   </div>
 
   <script>
-    let items = [];
+    const items = [
+      { title: 'GitHub', url: 'https://github.com', tag: 'Dev' },
+      { title: 'Firebase', url: 'https://console.firebase.google.com', tag: 'Cloud' },
+      { title: 'Cloudflare', url: 'https://dash.cloudflare.com', tag: 'DNS' }
+    ];
+
     const listEl = document.getElementById('list');
     const searchEl = document.getElementById('search');
 
@@ -101,12 +106,7 @@
       });
     }
 
-    fetch('./links.json')
-      .then(r => r.json())
-      .then(data => {
-        items = data;
-        render(items);
-      });
+    render(items);
 
     searchEl.addEventListener('input', () => {
       const q = searchEl.value.trim().toLowerCase();
