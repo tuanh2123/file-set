@@ -1,5 +1,0 @@
-[
-  { "title": "GitHub", "url": "https://github.com", "tag": "Dev" },
-  { "title": "Firebase", "url": "https://console.firebase.google.com", "tag": "Cloud" },
-  { "title": "Cloudflare", "url": "https://dash.cloudflare.com", "tag": "DNS" }
-]
