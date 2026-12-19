@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Copy Links</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, sans-serif;
+      background: #f4f7fb;
+      color: #1e293b;
+      padding: 24px;
+    }
+    .wrap { max-width: 680px; margin: 0 auto; }
+    h1 { font-size: 20px; margin-bottom: 14px; }
+    input {
+      width: 100%;
+      padding: 10px 14px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      margin-bottom: 14px;
+      font-size: 14px;
+      background: #fff;
+    }
+    .list { display: grid; gap: 10px; }
+    .card {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: #fff;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid #e2e8f0;
+    }
+    .info { min-width: 0; }
+    .title { font-weight: 600; font-size: 15px; }
+    .url {
+      font-size: 13px;
+      color: #64748b;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .actions { display: flex; gap: 8px; flex-shrink: 0; }
+    button, a {
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #0f172a;
+      font-size: 13px;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    button.copied { background: #16a34a; color: #fff; border-color: #16a34a; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Danh sách Link</h1>
+    <input id="search" type="search" placeholder="Tìm tên hoặc URL...">
+    <div id="list" class="list"></div>
+  </div>
+
+  <script>
+    let items = [];
+    const listEl = document.getElementById('list');
+    const searchEl = document.getElementById('search');
+
+    function render(data) {
+      if (!data.length) {
+        listEl.innerHTML = '<p>Không có link phù hợp.</p>';
+        return;
+      }
+      listEl.innerHTML = data.map((item, i) => `
+        <div class="card">
+          <div class="info">
+            <div class="title">${item.title} ${item.tag ? `<small style="color:#64748b">(${item.tag})</small>` : ''}</div>
+            <div class="url">${item.url}</div>
+          </div>
+          <div class="actions">
+            <button data-i="${i}" class="copy-btn">Copy</button>
+            <a href="${item.url}" target="_blank" rel="noopener">Mở</a>
+          </div>
+        </div>
+      `).join('');
+
+      listEl.querySelectorAll('.copy-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const url = data[btn.dataset.i].url;
+          await navigator.clipboard.writeText(url);
+          btn.textContent = 'Đã copy';
+          btn.classList.add('copied');
+          setTimeout(() => {
+            btn.textContent = 'Copy';
+            btn.classList.remove('copied');
+          }, 1200);
+        });
+      });
+    }
+
+    fetch('./links.json')
+      .then(r => r.json())
+      .then(data => {
+        items = data;
+        render(items);
+      });
+
+    searchEl.addEventListener('input', () => {
+      const q = searchEl.value.trim().toLowerCase();
+      render(items.filter(x =>
+        x.title.toLowerCase().includes(q) ||
+        x.url.toLowerCase().includes(q) ||
+        (x.tag || '').toLowerCase().includes(q)
+      ));
+    });
+  </script>
+</body>
+</html>
